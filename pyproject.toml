@@ -1,0 +1,62 @@
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[project]
+name = "grace-hai"
+dynamic = ["version"]  # from the Git tag (hatch-vcs): v0.1.0 -> 0.1.0
+description = "The GRACE viewer: watch a GRACE agent's reasoning in the browser and steer it"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Lisa Dargasz (DFKI)" }]
+# license: to be decided; see LICENSE
+keywords = ["grace", "human oversight", "agents", "dash"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+# The SDK, as a version range. Neither package is on PyPI yet: install the SDK
+# first (from GitHub by tag, or an editable clone) and pip resolves this range
+# against the installed package. Once both are published, `pip install grace-hai`
+# alone suffices.
+dependencies = [
+    "grace-sdk>=0.1,<0.2",
+    "dash>=2.0",
+    "dash-cytoscape>=1.0",
+    "dash-ag-grid>=31.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/grace-sdk/grace-hai"
+Issues = "https://github.com/grace-sdk/grace-hai/issues"
+Changelog = "https://github.com/grace-sdk/grace-hai/blob/main/CHANGELOG.md"
+"GRACE SDK" = "https://github.com/grace-sdk/grace"
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "mypy"]
+
+[tool.hatch.version]
+source = "vcs"
+fallback-version = "0.0.0"
+
+[tool.hatch.build.hooks.vcs]
+version-file = "src/grace_hai/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/grace_hai"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore:GRACE audit-trail persistence is disabled"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = false  # dash's own typing varies between versions
+files = ["src/grace_hai"]
+
+[[tool.mypy.overrides]]
+module = ["dash_cytoscape.*", "dash_ag_grid.*"]
+ignore_missing_imports = true  # ship no py.typed marker
