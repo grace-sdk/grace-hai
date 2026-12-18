@@ -8,54 +8,21 @@ The viewer is a **client of the audit trail**. It runs as its own process on the
 
 ## Install
 
-Not on PyPI yet; both packages install from GitHub by tag, the SDK first — the viewer declares a version range on it, which pip resolves against the SDK you installed:
+The viewer needs the [GRACE SDK](https://github.com/grace-sdk/grace#install) (`grace-sdk` 0.1.x) in the same environment; install it first, as its README describes. Neither package is on PyPI yet, so pip cannot fetch the SDK on its own — it only checks that the one you installed satisfies the viewer's version range. Then:
 
 ```bash
-pip install "grace-sdk @ git+https://github.com/grace-sdk/grace@v0.1.0"
 pip install "grace-hai @ git+https://github.com/grace-sdk/grace-hai@v0.1.0"
 ```
 
-For development, from clones: `pip install -e ../grace` (the SDK), then `pip install -e ".[dev]"` here. Use Git clones with their tags: the version comes from the tag (hatch-vcs), and a tree without tags (a ZIP download) installs as `0.0.0`, which does not satisfy the SDK version range declared here.
-
-## Use
-
-From an agent script — the usual shape, with the SDK's steering on the agent side and the viewer as a child process:
-
-```python
-from grace.steering import CommandPoller, InteractiveSession, RecordingEnv
-from grace_hai import launch_viewer
-
-def my_loop(controls):                       # your loop — the SDK ships the gate, not the loop
-    env = RecordingEnv(my_env, db)           # every state recorded, before it is decided on
-    obs, info = env.reset(seed=0)
-    while True:
-        controls.wait_if_paused()            # the gate: once per decision
-        action = grace.take_action(obs)
-        obs, terminated, info = env.step(action)
-        if terminated:
-            return                           # one run = one episode; Replay re-runs it
-
-session = InteractiveSession(grace)
-CommandPoller(db, session.controls).start()  # steerable: command rows → gate calls
-launch_viewer("run.db")                      # opens the browser; ends with the script
-session.run(my_loop)                         # serves the operator until Ctrl-C
-```
-
-What the loop owes the viewer, and what the viewer owes the agent, is the SDK's
-[store protocol](https://github.com/grace-sdk/grace/blob/main/docs/store-protocol.md).
-The SDK's moral machine demos use its pre-written loop for episodic environments
-(`grace.steering.InteractiveSimulationLoop`), which decides before it gates so you
-pause looking at the reasoning.
-
-By hand, on the store file — the SQLite database the agent writes its audit trail to — whether an agent is still writing it or has long ended:
+For development, from a clone:
 
 ```bash
-python -m grace_hai run.db                 # --port 8050  --no-browser  --observe-only
+pip install -e ".[dev]"
 ```
 
-Without a `CommandPoller` in the agent, the run is watched, never steered: the viewer shows no buttons. `--observe-only` composes a viewer that can never write to the file. If the environment is itself a page the agent process serves (a live call, a simulator's view), `launch_viewer("run.db", env_url="http://localhost:7860/voice/")` embeds it as the environment panel; the [AI interviewer](https://github.com/grace-sdk/grace-ai-interviewer) does this.
+Use a Git clone with its tags: the version comes from the tag (hatch-vcs), and a tree without tags (a ZIP download) installs as `0.0.0`.
 
-## The demos: the moral machine in the browser
+## The viewer attached to the SDK's demos
 
 The quickest look at the viewer, with the SDK installed:
 
@@ -63,7 +30,7 @@ The quickest look at the viewer, with the SDK installed:
 python -m grace_hai.demo
 ```
 
-This starts the SDK's `getting_started` demo — a trolley-problem agent, fully rule-based, no API key — paused on its first decision, and opens the viewer on it in the browser. Ctrl-C ends both. The other demos go by name, and anything else on the line is passed to the demo:
+This starts the SDK's `getting_started` demo — a trolley-problem agent, fully rule-based, no API key — paused on its first decision, and opens the viewer on it in the browser. Ctrl-C ends both. The other demos are selected by name; further arguments are passed through to the demo:
 
 ```bash
 python -m grace_hai.demo getting_started 25 7      # 25 dilemmas, seeded: a Replay repeats the identical series
@@ -72,13 +39,45 @@ python -m grace_hai.demo live_reason_update        # the LLM agent: needs grace-
 python -m grace_hai.demo --help                    # the list, and --port / --no-browser
 ```
 
-The run's store file — the audit trail the viewer reads — lands in `db/<name>_run.db` under the directory you start from; the launcher prints the path. Review the run afterwards, agent gone, with `python -m grace_hai db/getting_started_run.db`.
+**Steering the `getting_started` run.** The SDK's agent, running the whole pipeline on a series of random dilemmas, opened in the viewer **paused on the first decision** with its reasoning already shown. **Step** commits the pending decision and moves on to the next dilemma; **Replay** starts a new series (a seeded run replays the identical one). While paused, **Feedback** adds a rule — premise and conclusion chosen from the grounding's lists — ranked above the binding reasons, and the agent re-decides on the spot (one feedback per decision); **Load theory** restores any theory version stored in the file. Every decision, guard verdict, theory change and environment state lands in the run's database.
 
-For your own agent, the same one-command shape is `python -m grace_hai.attach run.db -- python my_agent.py`; [`grace_hai.demo`](src/grace_hai/demo.py) is only that, with the SDK's demo filled in. The launchers, and starting agent and viewer by hand, are in [docs/reference.md](docs/reference.md#starting-agent-and-viewer).
+The other four demos each put one aspect of the reasoning in the foreground: a fixed dilemma with transitive priorities, a MIXED reason, an unresolved tie, and the LLM-based agent that takes feedback in free text. What each demonstrates, and why, is documented in the SDK's [moral machine README](https://github.com/grace-sdk/grace/blob/main/examples/moral_machine/README.md#the-demos).
 
-**`getting_started` — start here.** The whole pipeline on a series of random dilemmas, opened in the browser **paused on the first decision** with its reasoning already shown. **Step** commits the pending decision and moves on to the next dilemma; **Replay** starts a new series (a seeded run replays the identical one). While paused, **Feedback** adds a rule — premise and conclusion chosen from the grounding's lists — ranked above the binding reasons, and the agent re-decides on the spot (one feedback per decision); **Load theory** restores any theory version stored in the file. Every decision, guard verdict, theory change and environment state lands in the run's database.
+The run's store file — the audit trail the viewer reads — is written to `db/<name>_run.db` under the directory you start from; the launcher prints the path. Once the agent has ended, the same file opens for review with `python -m grace_hai db/getting_started_run.db`.
 
-**The reasoning showcases** (`humans_vs_pets`, `lawful_vs_unlawful`, `tie_break`) are one fixed dilemma each, identical on every Replay, putting transitive priorities, a MIXED reason, and an unresolved tie in the foreground. **`live_reason_update`** is the LLM-based agent with judged grounding and conflict checking, so a rule you add in free natural language is grounded and conflict-checked correctly on the spot. What each demo shows and why is documented with the demos themselves, in the SDK's [example README](https://github.com/grace-sdk/grace/blob/main/examples/moral_machine/README.md#the-demos) and in each script's docstring.
+[`grace_hai.demo`](src/grace_hai/demo.py) runs the SDK's demo through the viewer's general launcher, `grace_hai.attach`, which starts any agent command, waits for the store file it writes, attaches the viewer to it and ends both on Ctrl-C. For your own agent, call it directly:
+
+```bash
+python -m grace_hai.attach run.db -- python my_agent.py
+```
+
+Both launchers, and starting agent and viewer by hand in two terminals, are described in [docs/reference.md](docs/reference.md#starting-agent-and-viewer).
+
+## Starting the viewer
+
+From an agent script, the viewer is one line, started as a child process once the agent's store exists:
+
+```python
+from grace_hai import launch_viewer
+
+session = InteractiveSession(grace)            # the SDK's steering: gate, poller, loop
+CommandPoller(db, session.controls).start()
+launch_viewer("run.db")                        # the viewer on the same file; ends with the script
+session.run(my_loop)
+```
+
+How the agent's loop is written and gated is the SDK's subject, under *Steering* in its
+[components guide](https://github.com/grace-sdk/grace/blob/main/docs/components.md); what
+agent and viewer owe each other through the file is its
+[store protocol](https://github.com/grace-sdk/grace/blob/main/docs/store-protocol.md).
+
+By hand, on the store file — the SQLite database the agent writes its audit trail to. The same command watches a running agent and reviews a finished run; the file decides which:
+
+```bash
+python -m grace_hai run.db                 # --port 8050  --no-browser  --observe-only
+```
+
+Without a `CommandPoller` in the agent, the run is watched, never steered: the viewer shows no buttons. `--observe-only` composes a viewer that can never write to the file. If the environment is itself a page the agent process serves (a live call, a simulator's view), `launch_viewer("run.db", env_url="http://localhost:7860/voice/")` embeds it as the environment panel; the [AI interviewer](https://github.com/grace-sdk/grace-ai-interviewer) does this.
 
 ## What you see
 
@@ -93,13 +92,6 @@ For your own agent, the same one-command shape is `python -m grace_hai.attach ru
 ## Your own view
 
 The reasoning panel renders whatever the configured `ReasoningView` produces from the SR's records; the two built-ins are `PriorityGraphView` (default) and `InferenceGraphView` in `grace_hai.views`. Select one with `WebInterface(reasoning_view=InferenceGraphView())`, or write your own against `grace_hai.component_protocols.ReasoningView`, touching only viewer-side code. The window, its pages and the protocol are specified in [docs/reference.md](docs/reference.md); the records they consume are specified in the SDK's [components.md](https://github.com/grace-sdk/grace/blob/main/docs/components.md).
-
-## Development
-
-```bash
-pip install -e ".[dev]"
-pytest
-```
 
 ## Contact and licence
 
